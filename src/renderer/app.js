@@ -15,6 +15,8 @@ function dateLabel(value,withTime=false){
 }
 function initials(value){return String(value||'P').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();}
 function can(permission){const permissions=state.user?.permissions||[];return permissions.includes('*')||permissions.includes(permission);}
+function isFullAccessRole(role){return role==='owner'||role==='developer';}
+function roleLabel(role){return role==='developer'?'Developer':role==='owner'?'Owner':role;}
 function titleFor(view){return ({overview:'Today',orders:'Orders',kitchen:'Kitchen queue',newOrder:'New order',menu:'Menu',customers:'Customers',stock:'Stock',reports:'Reports',settings:'Business settings'})[view]||'Today';}
 function niceStatus(status){return String(status||'').replaceAll('_',' ');}
 function badge(status,label){return `<span class="badge ${esc(status)}">${esc(label||niceStatus(status))}</span>`;}
@@ -66,7 +68,7 @@ async function enterWorkspace(){
   $('#auth-root').hidden=true;$('#app-shell').hidden=false;
   $('#footer-location').textContent=`${state.settings.location||'Anuradhapura'} · Sri Lanka`;
   $('#top-date').textContent=new Intl.DateTimeFormat('en-LK',{weekday:'short',day:'numeric',month:'short'}).format(new Date());
-  $('#profile-button').innerHTML=`<span class="avatar">${esc(initials(state.user.displayName))}</span><span class="profile-meta"><b>${esc(state.user.displayName)}</b><small>${esc(state.user.role)}</small></span><span class="profile-chevron">⌄</span>`;
+  $('#profile-button').innerHTML=`<span class="avatar">${esc(initials(state.user.displayName))}</span><span class="profile-meta"><b>${esc(state.user.displayName)}</b><small>${esc(roleLabel(state.user.role))}</small></span><span class="profile-chevron">⌄</span>`;
   $('#main-nav').innerHTML=navItems().map(x=>`<button class="nav-link ${x.id===state.view?'active':''}" data-view="${x.id}"><span class="nav-icon">${x.icon}</span><span>${esc(x.label)}</span>${x.id==='orders'&&state.dashboard.active?`<span class="nav-count">${state.dashboard.active}</span>`:''}</button>`).join('');
   $('#crumb').textContent=state.settings.business_name?.toUpperCase()||'WORKSPACE';
   const newButton=$('[data-action="new-order"]');if(newButton)newButton.hidden=!can('orders.create');
@@ -81,12 +83,12 @@ function navItems(){
     {id:'customers',label:'Customers',icon:'♙',show:can('customers.manage')},
     {id:'stock',label:'Stock',icon:'▧',show:can('stock.manage')},
     {id:'reports',label:'Reports',icon:'▥',show:can('reports.view')},
-    {id:'settings',label:'Settings',icon:'⚙',show:state.user.role==='owner'}
+    {id:'settings',label:'Settings',icon:'⚙',show:isFullAccessRole(state.user.role)}
   ];return all.filter(x=>x.show);
 }
 async function navigate(view){
   if(view==='newOrder'&&!can('orders.create'))return;
-  if(view==='menu'&&!can('menu.manage')||view==='customers'&&!can('customers.manage')||view==='stock'&&!can('stock.manage')||view==='reports'&&!can('reports.view')||view==='settings'&&state.user.role!=='owner'){
+  if(view==='menu'&&!can('menu.manage')||view==='customers'&&!can('customers.manage')||view==='stock'&&!can('stock.manage')||view==='reports'&&!can('reports.view')||view==='settings'&&!isFullAccessRole(state.user.role)){
     showToast('That section is not available to your staff role','',true);return;
   }
   state.view=view;$('#main-view').scrollTop=0;await renderView();
@@ -233,14 +235,14 @@ async function renderSettings(){
   else if(state.settingsTab==='team'){
     const staff=await api.staffList(state.token);
     panel=`<div class="section-head"><div><h2>Staff accounts</h2><p class="section-sub">Each person signs in with their own account and role.</p></div><button class="btn btn-primary btn-small" data-action="staff-add">Add staff account</button></div>
-      <div class="staff-list">${staff.map(person=>`<div class="staff-row"><span class="avatar">${esc(initials(person.displayName))}</span><span class="staff-meta"><b>${esc(person.displayName)} ${person.active?'':badge('unavailable','Disabled')}</b><small>${esc(person.username)} · ${esc(person.role)} · Since ${dateLabel(person.createdAt)}</small></span>${person.role!=='owner'?`<button class="btn btn-${person.active?'secondary':'primary'} btn-small" data-action="staff-toggle" data-id="${esc(person.id)}" data-active="${person.active?'false':'true'}">${person.active?'Disable':'Enable'}</button>`:badge('available','Owner')}</div>`).join('')}</div>
-      <div class="permission-note"><b>Owner</b> manages users, settings, refunds, and backups. <b>Manager</b> manages orders, menu, customers, stock and reports. <b>Cashier</b> takes orders, records payments and manages customer details. <b>Kitchen</b> sees the queue and updates preparation status. Permissions are enforced when each action is saved.</div>`;
+      <div class="staff-list">${staff.map(person=>`<div class="staff-row"><span class="avatar">${esc(initials(person.displayName))}</span><span class="staff-meta"><b>${esc(person.displayName)} ${person.active?'':badge('unavailable','Disabled')}</b><small>${esc(person.username)} · ${esc(roleLabel(person.role))} · Since ${dateLabel(person.createdAt)}</small></span>${person.role!=='owner'?`<button class="btn btn-${person.active?'secondary':'primary'} btn-small" data-action="staff-toggle" data-id="${esc(person.id)}" data-active="${person.active?'false':'true'}">${person.active?'Disable':'Enable'}</button>`:badge('available','Owner')}</div>`).join('')}</div>
+      <div class="permission-note"><b>Owner</b> and <b>Developer</b> both have full access to users, settings, refunds, and backups.  <b>Manager</b> manages orders, menu, customers, stock and reports. <b>Cashier</b> takes orders, records payments and manages customer details. <b>Kitchen</b> sees the queue and updates preparation status. Permissions are enforced when each action is saved.</div>`;
   }else if(state.settingsTab==='access'){
     const access=await api.rolePermissions(state.token),roleNames={manager:'Manager',cashier:'Cashier',kitchen:'Kitchen'};
-    panel=`<h2>Role permissions</h2><p>Choose what managers, cashiers and kitchen staff can do. The owner account always keeps full access.</p>
+    panel=`<h2>Role permissions</h2><p>Choose what managers, cashiers and kitchen staff can do. Owner and Developer accounts always keep full access.</p>
       <form id="permissions-form"><div class="table-wrap"><table class="data-table"><thead><tr><th>Permission</th>${access.roles.map(role=>`<th>${esc(roleNames[role]||role)}</th>`).join('')}</tr></thead><tbody>
       ${access.permissions.map(permission=>`<tr><td><span class="table-primary">${esc(permission.label)}</span></td>${access.roles.map(role=>`<td><input type="checkbox" aria-label="${esc(roleNames[role])}: ${esc(permission.label)}" data-role="${esc(role)}" data-permission="${esc(permission.key)}" ${access.grants[role].includes(permission.key)?'checked':''}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <div class="permission-note">Permission changes are checked in the main process whenever a staff action is requested. The owner account always keeps full access.</div>
+      <div class="permission-note">Permission changes are checked in the main process whenever a staff action is requested. Owner and Developer accounts always keep full access.</div>
       <div class="form-footer"><button class="btn btn-primary" type="submit">Save role permissions</button></div></form>`;
   }else if(state.settingsTab==='email'){
     const logs=await api.emailLog(state.token);
@@ -331,8 +333,8 @@ async function showOrderDetails(id){
   let actions=`<button class="btn btn-secondary btn-small" data-action="receipt-save" data-id="${esc(o.id)}">Save PDF</button>`;
   if(o.customerEmail)actions+=`<button class="btn btn-secondary btn-small" data-action="email-receipt" data-id="${esc(o.id)}">Email receipt</button>`;
   if(can('orders.update')&&o.balance>0&&o.status!=='cancelled')actions+=`<button class="btn btn-primary btn-small" data-action="payment-add" data-id="${esc(o.id)}">Add payment</button>`;
-  if(state.user.role==='owner'&&o.paid>0)actions+=`<button class="btn btn-ghost btn-small" data-action="payment-refund" data-id="${esc(o.id)}">Refund</button>`;
-  if(state.user.role==='owner'&&!['cancelled','completed'].includes(o.status))actions+=`<button class="btn btn-danger btn-small" data-action="order-cancel" data-id="${esc(o.id)}">Cancel order</button>`;
+  if(isFullAccessRole(state.user.role)&&o.paid>0)actions+=`<button class="btn btn-ghost btn-small" data-action="payment-refund" data-id="${esc(o.id)}">Refund</button>`;
+  if(isFullAccessRole(state.user.role)&&!['cancelled','completed'].includes(o.status))actions+=`<button class="btn btn-danger btn-small" data-action="order-cancel" data-id="${esc(o.id)}">Cancel order</button>`;
   actions+=`<span class="spacer"></span><button class="btn btn-secondary btn-small" data-close>Close</button>`;
   openInfoModal(`Order ${o.orderNo}`,`${o.customerName||'Walk-in'} · ${dateLabel(o.createdAt,true)}`,details,actions,true);
 }
@@ -367,7 +369,7 @@ function adjustmentModal(item){
 function addStaffModal(){
   openFormModal('Add staff account','Give this person their own sign-in name and a role.',
     `<div class="form-grid"><div class="field span-2"><label for="staff-name-form">Name</label><input class="input" id="staff-name-form" name="displayName" maxlength="80" required></div>
-      <div class="field"><label for="staff-user-form">Username</label><input class="input" id="staff-user-form" name="username" minlength="3" maxlength="32" required></div><div class="field"><label for="staff-role-form">Role</label><select class="select" id="staff-role-form" name="role"><option value="cashier">Cashier</option><option value="kitchen">Kitchen</option><option value="manager">Manager</option></select></div>
+      <div class="field"><label for="staff-user-form">Username</label><input class="input" id="staff-user-form" name="username" minlength="3" maxlength="32" required></div><div class="field"><label for="staff-role-form">Role</label><select class="select" id="staff-role-form" name="role"><option value="cashier">Cashier</option><option value="kitchen">Kitchen</option><option value="manager">Manager</option><option value="developer">Developer (full access)</option></select></div>
       <div class="field span-2"><label for="staff-pass-form">Temporary password</label><input class="input" id="staff-pass-form" name="password" type="password" minlength="10" maxlength="200" required placeholder="At least 10 characters"><span class="field-hint">Share it privately. The staff member can begin signing in straight away.</span></div></div>`,
     'Create account',async data=>{await api.staffCreate(state.token,data);showToast('Staff account created');await renderView();});
 }

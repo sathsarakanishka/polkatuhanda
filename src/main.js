@@ -15,7 +15,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {DatabaseSync} = require('node:sqlite');
-const {RestaurantDatabase, SCHEMA_VERSION, localDate} = require('./database');
+const {RestaurantDatabase, SCHEMA_VERSION, localDate, isFullAccessRole} = require('./database');
 
 app.setName('Polkatu Handa Manager');
 if(process.env.POLKATUHANDA_DATA_DIR){
@@ -97,7 +97,7 @@ function registerPublic(channel,handler) {
     catch(error){return {ok:false,error:error?.message||'Something went wrong.'};}
   });
 }
-function assertOwner(session) { if (session.role!=='owner') throw new Error('Only the owner can change this setting.'); }
+function assertAdmin(session) { if (!isFullAccessRole(session.role)) throw new Error('This action requires a full-access account.'); }
 function addSession(user) {
   const token=crypto.randomBytes(32).toString('hex');
   sessions.set(token,user.id);
@@ -167,8 +167,8 @@ function installIpc() {
     return store.changeOrderStatus(s.id,s.role,id,status);
   });
   register('orders:payment','orders.update',(s,id,input)=>store.addPayment(s.id,id,input));
-  register('orders:refund','orders.update',(s,id,input)=>{if(s.role!=='owner')throw new Error('Only the owner can issue a refund.');return store.addPayment(s.id,id,{...input,kind:'refund'});});
-  register('orders:cancel','orders.update',(s,id,reason)=>{if(s.role!=='owner')throw new Error('Only the owner can cancel an order.');return store.cancelOrder(s.id,id,reason);});
+  register('orders:refund','orders.update',(s,id,input)=>{if(!isFullAccessRole(s.role))throw new Error('A full-access account is required to issue a refund.');return store.addPayment(s.id,id,{...input,kind:'refund'});});
+  register('orders:cancel','orders.update',(s,id,reason)=>{if(!isFullAccessRole(s.role))throw new Error('A full-access account is required to cancel an order.');return store.cancelOrder(s.id,id,reason);});
 
   register('customers:list','customers.manage',(_s,search='')=>store.listCustomers(search));
   register('customers:save','customers.manage',(s,input)=>store.saveCustomer(s.id,input));
@@ -195,19 +195,19 @@ function installIpc() {
   });
 
   register('settings:get','dashboard',()=>store.settings());
-  register('settings:save',null,(s,input)=>{assertOwner(s);let encryptedPassword=null;if(input.smtp_password){
+  register('settings:save',null,(s,input)=>{assertAdmin(s);let encryptedPassword=null;if(input.smtp_password){
     if(!safeStorage.isEncryptionAvailable())throw new Error('Windows secure storage is not available, so the SMTP password cannot be saved.');
     encryptedPassword=safeStorage.encryptString(String(input.smtp_password)).toString('base64');
   }
     const result=store.saveSettings(s.id,input);if(encryptedPassword)store.saveEncryptedSetting(s.id,'smtp_password',encryptedPassword);return result;});
-  register('settings:mail-test',null,async s=>{assertOwner(s);const transport=makeTransport(store.settings());try{await transport.verify();return 'Email connection verified.';}finally{transport.close();}});
-  register('staff:list',null,s=>{assertOwner(s);return store.staffList();});
-  register('staff:create',null,(s,input)=>{assertOwner(s);return store.createStaff(s.id,input);});
-  register('staff:active',null,(s,id,active)=>{assertOwner(s);return store.setStaffActive(s.id,id,!!active);});
-  register('staff:permissions',null,s=>{assertOwner(s);return store.permissionSettings();});
-  register('staff:permissions-save',null,(s,changes)=>{assertOwner(s);return store.setRolePermissions(s.id,changes);});
-  register('audit:list',null,s=>{assertOwner(s);return store.auditList();});
-  register('email:list',null,s=>{assertOwner(s);return store.mailLog();});
+  register('settings:mail-test',null,async s=>{assertAdmin(s);const transport=makeTransport(store.settings());try{await transport.verify();return 'Email connection verified.';}finally{transport.close();}});
+  register('staff:list',null,s=>{assertAdmin(s);return store.staffList();});
+  register('staff:create',null,(s,input)=>{assertAdmin(s);return store.createStaff(s.id,input);});
+  register('staff:active',null,(s,id,active)=>{assertAdmin(s);return store.setStaffActive(s.id,id,!!active);});
+  register('staff:permissions',null,s=>{assertAdmin(s);return store.permissionSettings();});
+  register('staff:permissions-save',null,(s,changes)=>{assertAdmin(s);return store.setRolePermissions(s.id,changes);});
+  register('audit:list',null,s=>{assertAdmin(s);return store.auditList();});
+  register('email:list',null,s=>{assertAdmin(s);return store.mailLog();});
   register('email:send','orders.view',async (s,id)=>{
     const order=store.getOrder(id);
     if(!order.customerEmail){store.logEmail(s.id,id,'','failed','Customer email is missing.');throw new Error('Add an email address to this customer before sending a receipt.');}
@@ -226,16 +226,16 @@ function installIpc() {
     finally {transport?.close();}
   });
 
-  register('backup:list',null,s=>{assertOwner(s);return fs.readdirSync(BACKUP_DIR,{withFileTypes:true})
+  register('backup:list',null,s=>{assertAdmin(s);return fs.readdirSync(BACKUP_DIR,{withFileTypes:true})
     .filter(f=>f.isFile()&&/^polkatu-.*\.sqlite$/i.test(f.name)).map(f=>({name:f.name,path:path.join(BACKUP_DIR,f.name),size:fs.statSync(path.join(BACKUP_DIR,f.name)).size,modified:fs.statSync(path.join(BACKUP_DIR,f.name)).mtime.toISOString()})).sort((a,b)=>b.modified.localeCompare(a.modified));});
-  register('backup:create',null,async s=>{assertOwner(s);return createBackup('manual');});
-  register('backup:export',null,async s=>{assertOwner(s);const {filePath,canceled}=await dialog.showSaveDialog(mainWindow,{title:'Export a portable database backup (unencrypted)',defaultPath:`polkatu-${localDate()}.sqlite`,filters:[{name:'SQLite database',extensions:['sqlite']}]});if(canceled||!filePath)return {canceled:true};const temp=`${filePath}.${crypto.randomUUID()}.tmp`;try{await store.backup(temp);fs.copyFileSync(temp,filePath);}finally{try{fs.unlinkSync(temp);}catch{}}return {canceled:false,filePath,unencrypted:true};});
-  register('backup:restore','dashboard',async (s,source)=>{assertOwner(s);return restoreBackup(source);});
-  register('backup:choose-restore',null,async s=>{assertOwner(s);const {canceled,filePaths}=await dialog.showOpenDialog(mainWindow,{title:'Choose a Polkatu Handa backup',properties:['openFile'],filters:[{name:'SQLite backup',extensions:['sqlite']}]});if(canceled||!filePaths?.length)return {canceled:true};const result=await restoreBackup(filePaths[0]);return {...result,canceled:false};});
+  register('backup:create',null,async s=>{assertAdmin(s);return createBackup('manual');});
+  register('backup:export',null,async s=>{assertAdmin(s);const {filePath,canceled}=await dialog.showSaveDialog(mainWindow,{title:'Export a portable database backup (unencrypted)',defaultPath:`polkatu-${localDate()}.sqlite`,filters:[{name:'SQLite database',extensions:['sqlite']}]});if(canceled||!filePath)return {canceled:true};const temp=`${filePath}.${crypto.randomUUID()}.tmp`;try{await store.backup(temp);fs.copyFileSync(temp,filePath);}finally{try{fs.unlinkSync(temp);}catch{}}return {canceled:false,filePath,unencrypted:true};});
+  register('backup:restore','dashboard',async (s,source)=>{assertAdmin(s);return restoreBackup(source);});
+  register('backup:choose-restore',null,async s=>{assertAdmin(s);const {canceled,filePaths}=await dialog.showOpenDialog(mainWindow,{title:'Choose a Polkatu Handa backup',properties:['openFile'],filters:[{name:'SQLite backup',extensions:['sqlite']}]});if(canceled||!filePaths?.length)return {canceled:true};const result=await restoreBackup(filePaths[0]);return {...result,canceled:false};});
 
-  register('updates:check',null,async s=>{assertOwner(s);return checkForUpdates();});
-  register('updates:download',null,async s=>{assertOwner(s);if(!autoUpdaterReady)throw new Error('Set an HTTPS update feed in Business settings first.');sendToApp('updates:status',{state:'downloading',message:'Downloading update…'});await autoUpdater.downloadUpdate();return {started:true};});
-  register('updates:install',null,s=>{assertOwner(s);if(!updateDownloaded)throw new Error('Download an update before installing it.');autoUpdater.quitAndInstall();return true;});
+  register('updates:check',null,async s=>{assertAdmin(s);return checkForUpdates();});
+  register('updates:download',null,async s=>{assertAdmin(s);if(!autoUpdaterReady)throw new Error('Set an HTTPS update feed in Business settings first.');sendToApp('updates:status',{state:'downloading',message:'Downloading update…'});await autoUpdater.downloadUpdate();return {started:true};});
+  register('updates:install',null,s=>{assertAdmin(s);if(!updateDownloaded)throw new Error('Download an update before installing it.');autoUpdater.quitAndInstall();return true;});
 }
 
 async function createBackup(kind='scheduled') {

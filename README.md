@@ -19,7 +19,7 @@ Build a per-user Windows installer:
 npm run build:win
 ```
 
-The installer is written to `release/Polkatu-Handa-Manager-1.0.0-Setup.exe`. The build also generates `latest.yml` and a matching `.blockmap` for static-host update feeds. The build host needs internet access to download the npm packages and Electron packaging tools. Use `npm test` to run the database, permissions, billing, inventory, migration, backup and update-feed checks. Use `npm run build:dir` to produce an unpacked Windows app folder for local inspection.
+The installer is written to `release/Polkatu-Handa-Manager-1.1.0-Setup.exe`. The build also generates `latest.yml` and a matching `.blockmap` for static-host update feeds. The build host needs internet access to download the npm packages and Electron packaging tools. Use `npm test` to run the database, permissions, billing, inventory, migration, backup and update-feed checks. Use `npm run build:dir` to produce an unpacked Windows app folder for local inspection.
 
 ## Included workflows
 
@@ -30,7 +30,7 @@ The installer is written to `release/Polkatu-Handa-Manager-1.0.0-Setup.exe`. The
 - **Stock:** manually tracked items, units, reorder levels, adjustments and a stock movement log. Recipe quantities were not supplied, so sold meals do not automatically consume stock.
 - **Reports:** date-filtered sales, money collected, balances, dish totals and payment methods; CSV export.
 - **Receipts:** branded PDF save/print workflow, with optional email through an owner-configured SMTP service. A receipt email is reported as sent only when the provider accepts the recipient.
-- **Staff:** owner, manager, cashier and kitchen presets. Owners can adjust manager, cashier and kitchen permissions. Permissions are checked in the main process as well as in the interface.
+- **Staff:** owner, developer, manager, cashier and kitchen roles. The separate Developer role has full access; create a Developer sign-in under **Settings → Staff** and protect it like an owner account. Owners can adjust manager, cashier and kitchen permissions. Permissions are checked in the main process as well as in the interface.
 - **Backups and updates:** daily local backups, manual backup/export/restore, and an optional generic HTTPS update feed.
 
 ## Where business data lives

@@ -1,7 +1,7 @@
 {
   "name": "polkatu-handa-manager",
   "productName": "Polkatu Handa Manager",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Offline-first restaurant orders, sales, menu, customer and stock manager for Polkatu Handa Restaurant.",
   "main": "src/main.js",
   "author": "Polkatu Handa Restaurant",

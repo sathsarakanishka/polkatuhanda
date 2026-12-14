@@ -20,12 +20,22 @@ test.afterEach(()=>{
 
 test('role presets restrict owner, cashier, manager and kitchen actions',()=>{
   assert.equal(roleHasPermission('owner','settings.save'),true);
+  assert.equal(roleHasPermission('developer','settings.save'),true);
+  assert.equal(roleHasPermission('developer','backup.restore'),true);
   assert.equal(roleHasPermission('manager','stock.manage'),true);
   assert.equal(roleHasPermission('cashier','orders.create'),true);
   assert.equal(roleHasPermission('cashier','reports.view'),false);
   assert.equal(roleHasPermission('kitchen','orders.update_status'),true);
   assert.equal(roleHasPermission('kitchen','orders.update'),false);
   assert.equal(roleHasPermission('unknown','orders.view'),false);
+});
+
+test('developer is a separate full-access staff role',()=>{
+  const developer=store.createStaff(owner.id,{username:'restaurant-dev',displayName:'Restaurant Developer',role:'developer',password:'developer-password'});
+  assert.equal(developer.role,'developer');
+  assert.equal(store.currentUser(developer.id).permissions.includes('*'),true);
+  assert.equal(store.hasPermission('developer','settings.save'),true);
+  assert.equal(store.hasPermission('developer','backup.restore'),true);
 });
 
 test('owner permission changes are persisted for backend role checks',()=>{
@@ -82,9 +92,35 @@ test('schema version and owner survive reopening an offline database',()=>{
   legacy.exec('PRAGMA user_version = 0');
   legacy.close();
   store=new RestaurantDatabase(dbFile);
-  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version,2);
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version,3);
   assert.equal(store.userCount(),1);
   assert.equal(store.menuList().length,1);
+  assert.equal(store.integrityCheck(),true);
+});
+
+test('version 2 databases migrate the users table without losing accounts',()=>{
+  const dbFile=store.filePath;
+  store.close();
+  const legacy=new DatabaseSync(dbFile);
+  legacy.exec(`
+    PRAGMA foreign_keys=OFF;
+    CREATE TABLE users_v2 (
+      id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('owner','manager','cashier','kitchen')),
+      salt TEXT NOT NULL, password_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+    INSERT INTO users_v2 SELECT id,username,display_name,role,salt,password_hash,active,created_at FROM users;
+    DROP TABLE users;
+    ALTER TABLE users_v2 RENAME TO users;
+    PRAGMA user_version=2;
+  `);
+  legacy.close();
+  store=new RestaurantDatabase(dbFile);
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version,3);
+  assert.equal(store.userCount(),1);
+  const developer=store.createStaff(owner.id,{username:'migrated-dev',displayName:'Migrated Developer',role:'developer',password:'developer-password'});
+  assert.equal(developer.role,'developer');
   assert.equal(store.integrityCheck(),true);
 });
 

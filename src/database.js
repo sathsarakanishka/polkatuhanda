@@ -3,9 +3,10 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const VERSION = 2;
+const VERSION = 3;
 const ROLE_PERMISSIONS = Object.freeze({
   owner: ['*'],
+  developer: ['*'],
   manager: ['dashboard', 'orders.view', 'orders.create', 'orders.update', 'menu.manage', 'customers.manage', 'stock.manage', 'reports.view'],
   cashier: ['dashboard', 'orders.view', 'orders.create', 'orders.update', 'customers.manage'],
   kitchen: ['dashboard', 'orders.view', 'orders.update_status']
@@ -21,6 +22,7 @@ const PERMISSION_CATALOG = Object.freeze([
   {key:'stock.manage',label:'Manage stock counts'},
   {key:'reports.view',label:'View and export sales reports'}
 ]);
+function isFullAccessRole(role) { return role === 'owner' || role === 'developer'; }
 function roleHasPermission(role,permission) {
   const permissions=ROLE_PERMISSIONS[role]||[];
   return permissions.includes('*')||permissions.includes(permission);
@@ -81,6 +83,9 @@ class RestaurantDatabase {
   migrate() {
     const before = this.db.prepare('PRAGMA user_version').get().user_version;
     if (before > VERSION) throw new Error('This data file was created by a newer version of Polkatu Handa Manager. Update the app before opening it.');
+    const userSchema=this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get()?.sql||'';
+    const rebuildUsers=!!userSchema&&!userSchema.includes("'developer'");
+    if(rebuildUsers)this.db.exec('PRAGMA foreign_keys = OFF');
     const tx = () => this.transaction(() => {
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -91,7 +96,7 @@ class RestaurantDatabase {
         );
         CREATE TABLE IF NOT EXISTS users (
           id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-          display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('owner','manager','cashier','kitchen')),
+          display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('owner','developer','manager','cashier','kitchen')),
           salt TEXT NOT NULL, password_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL
         );
@@ -162,6 +167,20 @@ class RestaurantDatabase {
           created_at TEXT NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id)
         );
       `);
+      if(rebuildUsers){
+        this.db.exec(`
+          CREATE TABLE users_v3 (
+            id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('owner','developer','manager','cashier','kitchen')),
+            salt TEXT NOT NULL, password_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+          );
+          INSERT INTO users_v3(id,username,display_name,role,salt,password_hash,active,created_at)
+            SELECT id,username,display_name,role,salt,password_hash,active,created_at FROM users;
+          DROP TABLE users;
+          ALTER TABLE users_v3 RENAME TO users;
+        `);
+      }
       const insertSetting = this.db.prepare('INSERT OR IGNORE INTO app_settings(key, value) VALUES(?, ?)');
       for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(key, value);
       const grant=this.db.prepare('INSERT OR IGNORE INTO role_permissions(role,permission,updated_by,updated_at) VALUES(?,?,\'system\',?)');
@@ -174,7 +193,8 @@ class RestaurantDatabase {
       }
       this.db.exec(`PRAGMA user_version = ${VERSION}`);
     });
-    tx();
+    try { tx(); }
+    finally { if(rebuildUsers)this.db.exec('PRAGMA foreign_keys = ON'); }
   }
 
   audit(userId, action, entity, entityId = '', details = '') {
@@ -205,10 +225,10 @@ class RestaurantDatabase {
   }
   safeUser(user) {
     return {id: user.id, username: user.username, displayName: user.display_name, role: user.role,
-      permissions: user.role==='owner'?['*']:this.permissionsForRole(user.role)};
+      permissions: isFullAccessRole(user.role)?['*']:this.permissionsForRole(user.role)};
   }
   permissionsForRole(role) {
-    if(role==='owner')return ['*'];
+    if(isFullAccessRole(role))return ['*'];
     return this.db.prepare('SELECT permission FROM role_permissions WHERE role=? ORDER BY permission').all(role).map(x=>x.permission);
   }
   permissionSettings() {
@@ -231,7 +251,7 @@ class RestaurantDatabase {
     });
     return this.permissionSettings();
   }
-  hasPermission(role,permission) { return role==='owner'||this.db.prepare('SELECT 1 FROM role_permissions WHERE role=? AND permission=?').get(role,permission)!=null; }
+  hasPermission(role,permission) { return isFullAccessRole(role)||this.db.prepare('SELECT 1 FROM role_permissions WHERE role=? AND permission=?').get(role,permission)!=null; }
   login(input) {
     const username = cleanText(input.username, 'Username', 32, {required: true});
     const user = this.db.prepare('SELECT * FROM users WHERE username=? COLLATE NOCASE AND active=1').get(username);
@@ -426,7 +446,7 @@ class RestaurantDatabase {
     if (!allowed.includes(status)) throw new Error('Choose a valid order status.');
     const order = this.getOrder(id);
     if (order.status === 'cancelled') throw new Error('Cancelled orders cannot be changed.');
-    if (status === 'cancelled' && role !== 'owner') throw new Error('Only the owner can cancel an order.');
+    if (status === 'cancelled' && !isFullAccessRole(role)) throw new Error('Only an owner or developer can cancel an order.');
     if (role === 'kitchen' && !['preparing','ready'].includes(status)) throw new Error('Kitchen staff can mark an order as preparing or ready.');
     this.db.prepare('UPDATE orders SET status=?,updated_at=? WHERE id=?').run(status,localTimestamp(),id);
     this.audit(userId, 'status_change', 'order', id, `${order.status} → ${status}`);
@@ -605,10 +625,10 @@ class RestaurantDatabase {
   }
   createStaff(actorId,input) {
     const username = cleanText(input.username,'Username',32,{required:true}), display = cleanText(input.displayName,'Name',80,{required:true});
-    const role = ['manager','cashier','kitchen'].includes(input.role) ? input.role : null;
+    const role = ['developer','manager','cashier','kitchen'].includes(input.role) ? input.role : null;
     const password = String(input.password||'');
     if (!/^[\p{L}\p{N}._-]{3,32}$/u.test(username)) throw new Error('Use 3–32 letters, numbers, dots, dashes or underscores.');
-    if (!role) throw new Error('Choose manager, cashier or kitchen.');
+    if (!role) throw new Error('Choose developer, manager, cashier or kitchen.');
     if (password.length < 10 || password.length > 200) throw new Error('Choose a password that is at least 10 characters long.');
     const id=newId(),salt=crypto.randomBytes(16).toString('hex'),hash=crypto.scryptSync(password,salt,64).toString('hex');
     this.db.prepare('INSERT INTO users(id,username,display_name,role,salt,password_hash,created_at) VALUES(?,?,?,?,?,?,?)')
@@ -655,7 +675,7 @@ class RestaurantDatabase {
       const good=candidate.prepare('PRAGMA integrity_check').get().integrity_check==='ok';
       const tables=candidate.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='users'").get();
       if (!good || !tables) throw new Error('This file is not a valid Polkatu Handa Manager backup.');
-      if (!candidate.prepare('SELECT 1 FROM users WHERE role=\'owner\' LIMIT 1').get()) throw new Error('This backup does not contain an owner account.');
+      if (!candidate.prepare("SELECT 1 FROM users WHERE role IN ('owner','developer') AND active=1 LIMIT 1").get()) throw new Error('This backup does not contain an active full-access account.');
       let backupPath=path.join(backupDirectory,`polkatu-${localDate()}-pre-restore.sqlite`);
       if(fs.existsSync(backupPath))backupPath=backupPath.replace(/\.sqlite$/,`-${Date.now()}.sqlite`);
       candidate.close();
@@ -664,4 +684,4 @@ class RestaurantDatabase {
   }
 }
 
-module.exports = {RestaurantDatabase, ROLE_PERMISSIONS, roleHasPermission, SCHEMA_VERSION:VERSION, localTimestamp, localDate, cleanText};
+module.exports = {RestaurantDatabase, ROLE_PERMISSIONS, roleHasPermission, isFullAccessRole, SCHEMA_VERSION:VERSION, localTimestamp, localDate, cleanText};
