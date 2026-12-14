@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Polkatu Handa Restaurant mark">
+  <circle cx="80" cy="80" r="76" fill="#1e3b29"/>
+  <circle cx="80" cy="80" r="68" fill="#f7f0da" stroke="#c7a459" stroke-width="3"/>
+  <path d="M45 68 Q79 38 116 68 L80 52Z" fill="#6e3a1e"/>
+  <path d="M53 67h54v18H53z" fill="#7c4828"/>
+  <path d="M59 70v15m42-15v15M48 68h65" stroke="#efd9ad" stroke-width="3" stroke-linecap="round"/>
+  <path d="M43 58Q31 29 24 23q20 5 34 22Q43 18 43 15q17 12 24 31Q61 21 64 17q13 18 13 34" fill="#386c35"/>
+  <path d="M29 27q27 8 45 28M48 19q19 11 27 34M68 19q7 14 8 33" fill="none" stroke="#89a85a" stroke-width="2"/>
+  <path d="M40 104q40 38 80 0l-8 25q-31 23-64 0z" fill="#6f3b20" stroke="#c28b4f" stroke-width="3"/>
+  <ellipse cx="80" cy="103" rx="40" ry="14" fill="#25432d"/>
+  <path d="M53 103q7-17 15-7 8-20 16-7 8-19 16-4 8-12 13 1" fill="#fff7df"/>
+  <circle cx="57" cy="99" r="5" fill="#dc7c2f"/><circle cx="101" cy="99" r="6" fill="#d65e2c"/>
+  <path d="M34 134q46 11 92 0" fill="none" stroke="#78964f" stroke-width="4" stroke-linecap="round"/>
+</svg>

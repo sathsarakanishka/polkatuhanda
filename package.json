@@ -1,0 +1,61 @@
+{
+  "name": "polkatu-handa-manager",
+  "productName": "Polkatu Handa Manager",
+  "version": "1.0.0",
+  "description": "Offline-first restaurant orders, sales, menu, customer and stock manager for Polkatu Handa Restaurant.",
+  "main": "src/main.js",
+  "author": "Polkatu Handa Restaurant",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "build:win": "electron-builder --win nsis --publish never",
+    "build:dir": "electron-builder --win dir --publish never",
+    "check": "node --check src/main.js && node --check src/database.js && node --check src/preload.js && node --check src/renderer/app.js"
+  },
+  "dependencies": {
+    "electron-updater": "^6.7.1",
+    "nodemailer": "^7.0.10"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "lk.polkatuhanda.restaurantmanager",
+    "productName": "Polkatu Handa Manager",
+    "asar": true,
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": ["nsis"],
+      "artifactName": "Polkatu-Handa-Manager-${version}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Polkatu Handa Manager"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://updates.example.invalid/polkatu-handa/windows/"
+      }
+    ]
+  }
+}

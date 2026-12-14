@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none';">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Polkatu Handa Manager</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="auth-root" class="auth-root" hidden>
+    <div class="auth-art">
+      <div class="auth-brand"><img src="../../assets/brand-mark.svg" alt=""><span>POLKATU HANDA<small>RESTAURANT</small></span></div>
+      <div class="auth-copy"><span class="eyebrow">ANURADHAPURA · SRI LANKA</span><h1>Good food.<br>Well managed.</h1><p>Orders, customers and the day’s numbers together in one calm place.</p></div>
+      <div class="auth-foot"><span>Authentic Sri Lankan taste</span><span>Est. Anuradhapura</span></div>
+    </div>
+    <div class="auth-panel"><div class="auth-card">
+      <div class="mobile-auth-brand"><img src="../../assets/brand-mark.svg" alt=""><span>Polkatu Handa Manager</span></div>
+      <div id="auth-form-slot"></div>
+      <p class="auth-privacy">Your business data stays on this computer.</p>
+    </div></div>
+  </div>
+
+  <div id="app-shell" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-brand"><img src="../../assets/brand-mark.svg" alt=""><span class="brand-lines"><b>Polkatu Handa</b><small>RESTAURANT MANAGER</small></span></div>
+      <div class="side-caption">WORKSPACE</div>
+      <nav id="main-nav" class="main-nav" aria-label="Main navigation"></nav>
+      <div class="sidebar-bottom">
+        <div class="business-chip"><span class="online-dot"></span><span>Local mode<small>Works offline</small></span></div>
+        <button id="profile-button" class="profile-button"></button>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div><div id="crumb" class="top-crumb">WORKSPACE</div><h1 id="page-title">Today</h1></div>
+        <div class="top-actions"><span id="top-date" class="top-date"></span><button class="btn btn-primary btn-compact" data-action="new-order"><span class="plus">+</span> New order <kbd>⌘ N</kbd></button></div>
+      </header>
+      <main id="main-view" class="main-view" tabindex="-1"></main>
+      <footer class="app-footer"><span>Polkatu Handa Restaurant</span><span id="footer-location">Anuradhapura · Sri Lanka</span></footer>
+    </div>
+  </div>
+
+  <div id="modal-host"></div>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script src="app.js"></script>
+</body>
+</html>
